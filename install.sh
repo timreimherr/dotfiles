@@ -222,6 +222,7 @@ main() {
     syntax_highlighting_dir="$zsh_custom_dir/plugins/zsh-syntax-highlighting"
 
     # Preflight every managed path before making any filesystem changes.
+    preflight_managed_link "$SHELL_CONFIG_DIR/zprofile" "$HOME/.zprofile"
     preflight_managed_link "$SHELL_CONFIG_DIR/zshrc" "$HOME/.zshrc"
     preflight_managed_link "$SHELL_CONFIG_DIR/aliases.zsh" "$zsh_custom_dir/aliases.zsh"
     preflight_managed_link "$SHELL_CONFIG_DIR/functions.zsh" "$zsh_custom_dir/functions.zsh"
@@ -250,6 +251,7 @@ main() {
         "$syntax_highlighting_dir" \
         "zsh-syntax-highlighting.plugin.zsh"
 
+    ensure_managed_link "$SHELL_CONFIG_DIR/zprofile" "$HOME/.zprofile"
     ensure_managed_link "$SHELL_CONFIG_DIR/zshrc" "$HOME/.zshrc"
     ensure_managed_link "$SHELL_CONFIG_DIR/aliases.zsh" "$zsh_custom_dir/aliases.zsh"
     ensure_managed_link "$SHELL_CONFIG_DIR/functions.zsh" "$zsh_custom_dir/functions.zsh"
