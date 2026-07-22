@@ -1,0 +1,15 @@
+# Keep this public repository allowlisted so machine-local state is not added
+# accidentally. Add new intentional paths explicitly.
+/*
+!/.gitignore
+!/README.md
+!/install.sh
+
+!/shell/
+/shell/*
+!/shell/zshrc
+!/shell/*.zsh
+
+!/tests/
+/tests/*
+!/tests/*.sh

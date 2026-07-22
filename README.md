@@ -1,17 +1,61 @@
-### GitHub dev server dotfiles
+# Dotfiles
 
-## Installation
-Be sure you want to use the files in this repo, 
-because this installation will overwrite the .zshrc file in the $HOME directory.
+This public repository contains a personal zsh configuration and a conservative
+installer for macOS and Linux. The installer never replaces an existing file,
+directory, or unexpected symlink.
 
-```shell
-cd ~
-git clone git@github.com:timreimherr/dotfiles .dotfiles
-.dotfiles/install.sh
+## Requirements
+
+- Bash, Git, and zsh must already be installed.
+- Network access is needed only when Oh My Zsh or a required plugin is absent.
+- `HOME` must point to an existing absolute path.
+
+The installer does not use a system package manager, change the login shell, or
+modify global Git configuration. Git identity, editor, and pull policy are
+intentionally outside this installer foundation.
+
+## Install
+
+HTTPS cloning works without preconfigured SSH keys:
+
+```sh
+git clone https://github.com/timreimherr/dotfiles.git "$HOME/.dotfiles"
+"$HOME/.dotfiles/install.sh"
 ```
-## Conventions
-### Shell
-These dotfiles assume you are using `zsh` as your shell.
 
-### Theme
-This configuration uses the `simple` oh-my-zsh theme.
+`install.sh` resolves the repository from its own location, so it can be run
+from any current directory.
+
+## Managed files
+
+The installer creates these absolute symlinks:
+
+| Destination | Repository source |
+| --- | --- |
+| `~/.zshrc` | `shell/zshrc` |
+| `~/.oh-my-zsh/custom/aliases.zsh` | `shell/aliases.zsh` |
+| `~/.oh-my-zsh/custom/functions.zsh` | `shell/functions.zsh` |
+
+Oh My Zsh, `zsh-autosuggestions`, and `zsh-syntax-highlighting` are installed at
+fixed revisions only when their destinations are absent. Existing valid
+checkouts are retained and are never deleted or updated by the installer.
+
+## Collisions and reruns
+
+An existing symlink that resolves to the intended repository file is accepted.
+Any real file, directory, broken symlink, or symlink to another source causes
+the installer to stop before dependency or link changes. Nothing is
+automatically overwritten or backed up because an existing managed path could
+contain credentials.
+
+Inspect a reported collision, move or remove it manually if appropriate, and
+rerun the installer. Successful reruns are idempotent: dependencies are kept
+and correct managed links are accepted.
+
+If a dependency download is interrupted, the installer preserves all existing
+trees and reports that the newly created destination may be incomplete.
+Inspect that destination before removing it manually, then rerun. The installer
+never performs recursive deletion.
+
+Codespaces and Copilot-specific integration are intentionally deferred to
+follow-up changes; this foundation documents only behavior implemented here.
