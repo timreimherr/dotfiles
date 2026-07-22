@@ -173,6 +173,7 @@ unrelated_fingerprint="$(file_fingerprint "$success_home/unrelated.txt")"
 git_config_fingerprint="$(file_fingerprint "$success_home/gitconfig")"
 
 run_installer "$success_home" "$success_git_log" >/dev/null
+assert_link "$success_home/.zprofile" "$REPO_ROOT/shell/zprofile"
 assert_link "$success_home/.zshrc" "$REPO_ROOT/shell/zshrc"
 assert_link \
     "$success_home/.oh-my-zsh/custom/aliases.zsh" \
@@ -216,6 +217,33 @@ assert_file_unchanged \
 grep -Fq "Refusing to replace" "$file_collision_output" ||
     fail "collision error was not actionable"
 printf '%s\n' "ok - real-file collision is unchanged"
+
+zprofile_collision_home="$TEST_ROOT/zprofile-collision-home"
+zprofile_collision_log="$TEST_ROOT/zprofile-collision-git.log"
+zprofile_collision_output="$TEST_ROOT/zprofile-collision-output"
+mkdir -p "$zprofile_collision_home"
+printf '%s\n' "local login configuration" >"$zprofile_collision_home/.zprofile"
+zprofile_collision_fingerprint="$(
+    file_fingerprint "$zprofile_collision_home/.zprofile"
+)"
+
+if run_installer \
+    "$zprofile_collision_home" \
+    "$zprofile_collision_log" \
+    >"$zprofile_collision_output" 2>&1; then
+    fail "installer accepted a real-file .zprofile collision"
+fi
+assert_file_content \
+    "$zprofile_collision_home/.zprofile" \
+    "local login configuration"
+assert_file_unchanged \
+    "$zprofile_collision_home/.zprofile" \
+    "$zprofile_collision_fingerprint"
+[[ ! -e "$zprofile_collision_home/.oh-my-zsh" ]] ||
+    fail "dependency setup ran after a .zprofile collision"
+grep -Fq "Refusing to replace" "$zprofile_collision_output" ||
+    fail ".zprofile collision error was not actionable"
+printf '%s\n' "ok - .zprofile collision is unchanged"
 
 symlink_collision_home="$TEST_ROOT/symlink-collision-home"
 symlink_collision_log="$TEST_ROOT/symlink-collision-git.log"
