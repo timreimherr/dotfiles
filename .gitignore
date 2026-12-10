@@ -11,6 +11,13 @@
 !/shell/zshrc
 !/shell/*.zsh
 
+!/copilot/
+/copilot/*
+!/copilot/agents/
+/copilot/agents/*
+!/copilot/agents/blocker-review.md
+!/copilot/agents/pr-review.md
+
 !/tests/
 /tests/*
 !/tests/*.sh

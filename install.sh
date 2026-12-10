@@ -16,6 +16,11 @@ readonly CODESPACES_BASHRC_END_MARKER="# <<< $CODESPACES_BASHRC_MARKER_LABEL <<<
 repo_root="$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 readonly REPO_ROOT="$repo_root"
 readonly SHELL_CONFIG_DIR="$REPO_ROOT/shell"
+readonly COPILOT_AGENT_DIR="$REPO_ROOT/copilot/agents"
+readonly COPILOT_AGENT_FILES=(
+    "blocker-review.md"
+    "pr-review.md"
+)
 
 CODESPACES_BASHRC_HAS_BLOCK=false
 CODESPACES_BASHRC_COPY_HAS_BYTES=false
@@ -185,6 +190,19 @@ validate_directory_path() {
     if path_exists "$path" && [[ ! -d "$path" ]]; then
         die "Refusing to create a directory at '$path': another filesystem entry already exists there."
     fi
+}
+
+ensure_private_directory() {
+    local path="$1"
+
+    validate_directory_path "$path"
+    if path_exists "$path"; then
+        return
+    fi
+
+    mkdir -m 700 -- "$path" ||
+        die "Failed to create private directory '$path'."
+    log "Created private directory: $path"
 }
 
 checkout_failed() {
@@ -542,6 +560,9 @@ main() {
     local zsh_custom_dir
     local autosuggestions_dir
     local syntax_highlighting_dir
+    local copilot_dir
+    local copilot_agents_dir
+    local agent_file
     local codespaces_environment=false
 
     (($# == 0)) || die "this installer does not accept arguments"
@@ -560,17 +581,26 @@ main() {
     zsh_custom_dir="$oh_my_zsh_dir/custom"
     autosuggestions_dir="$zsh_custom_dir/plugins/zsh-autosuggestions"
     syntax_highlighting_dir="$zsh_custom_dir/plugins/zsh-syntax-highlighting"
+    copilot_dir="$HOME/.copilot"
+    copilot_agents_dir="$copilot_dir/agents"
 
     # Preflight every managed path before making any filesystem changes.
     preflight_managed_link "$SHELL_CONFIG_DIR/zprofile" "$HOME/.zprofile"
     preflight_managed_link "$SHELL_CONFIG_DIR/zshrc" "$HOME/.zshrc"
     preflight_managed_link "$SHELL_CONFIG_DIR/aliases.zsh" "$zsh_custom_dir/aliases.zsh"
     preflight_managed_link "$SHELL_CONFIG_DIR/functions.zsh" "$zsh_custom_dir/functions.zsh"
+    for agent_file in "${COPILOT_AGENT_FILES[@]}"; do
+        preflight_managed_link \
+            "$COPILOT_AGENT_DIR/$agent_file" \
+            "$copilot_agents_dir/$agent_file"
+    done
     validate_checkout_path "Oh My Zsh" "$oh_my_zsh_dir" "oh-my-zsh.sh"
     validate_directory_path "$zsh_custom_dir"
     validate_directory_path "$zsh_custom_dir/plugins"
     validate_checkout_path "zsh-autosuggestions" "$autosuggestions_dir" "zsh-autosuggestions.plugin.zsh"
     validate_checkout_path "zsh-syntax-highlighting" "$syntax_highlighting_dir" "zsh-syntax-highlighting.plugin.zsh"
+    validate_directory_path "$copilot_dir"
+    validate_directory_path "$copilot_agents_dir"
     if [[ "$codespaces_environment" == "true" ]]; then
         inspect_codespaces_bashrc
         ensure_codespaces_zsh
@@ -594,6 +624,14 @@ main() {
         "$ZSH_SYNTAX_HIGHLIGHTING_REVISION" \
         "$syntax_highlighting_dir" \
         "zsh-syntax-highlighting.plugin.zsh"
+
+    ensure_private_directory "$copilot_dir"
+    ensure_private_directory "$copilot_agents_dir"
+    for agent_file in "${COPILOT_AGENT_FILES[@]}"; do
+        ensure_managed_link \
+            "$COPILOT_AGENT_DIR/$agent_file" \
+            "$copilot_agents_dir/$agent_file"
+    done
 
     ensure_managed_link "$SHELL_CONFIG_DIR/zprofile" "$HOME/.zprofile"
     ensure_managed_link "$SHELL_CONFIG_DIR/zshrc" "$HOME/.zshrc"
