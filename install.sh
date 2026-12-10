@@ -15,6 +15,7 @@ readonly REPO_ROOT="$repo_root"
 readonly SHELL_CONFIG_DIR="$REPO_ROOT/shell"
 readonly COPILOT_AGENT_DIR="$REPO_ROOT/copilot/agents"
 readonly COPILOT_AGENT_FILES=(
+    "blocker-review.md"
     "pr-review.md"
 )
 

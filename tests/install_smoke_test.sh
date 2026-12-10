@@ -4,7 +4,11 @@ set -Eeuo pipefail
 
 readonly REPO_ROOT="$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")/.." >/dev/null 2>&1 && pwd)"
 readonly INSTALLER="$REPO_ROOT/install.sh"
-readonly COPILOT_AGENT_SOURCE="$REPO_ROOT/copilot/agents/pr-review.md"
+readonly COPILOT_AGENT_DIR="$REPO_ROOT/copilot/agents"
+readonly COPILOT_AGENT_FILES=(
+    "blocker-review.md"
+    "pr-review.md"
+)
 readonly TEST_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-install-test.XXXXXX")"
 readonly MOCK_BIN="$TEST_ROOT/mock-bin"
 readonly OUTSIDE_REPO="$TEST_ROOT/outside-repo"
@@ -107,6 +111,19 @@ assert_git_not_ignored() {
     if git -C "$REPO_ROOT" check-ignore --quiet --no-index -- "$path"; then
         fail "expected '$path' to be allowlisted"
     fi
+}
+
+copilot_agent_source() {
+    printf '%s/%s\n' "$COPILOT_AGENT_DIR" "$1"
+}
+
+assert_copilot_agent_link() {
+    local test_home="$1"
+    local agent_file="$2"
+
+    assert_link \
+        "$test_home/.copilot/agents/$agent_file" \
+        "$(copilot_agent_source "$agent_file")"
 }
 
 run_installer() {
@@ -218,7 +235,9 @@ exit 0
 MOCK_ZSH
 chmod +x "$MOCK_BIN/zsh"
 
-assert_git_not_ignored "copilot/agents/pr-review.md"
+for agent_file in "${COPILOT_AGENT_FILES[@]}"; do
+    assert_git_not_ignored "copilot/agents/$agent_file"
+done
 for ignored_path in \
     "copilot/config.json" \
     "copilot/copilot.db" \
@@ -233,16 +252,21 @@ for ignored_path in \
 done
 printf '%s\n' "ok - public Copilot paths are explicitly allowlisted"
 
-[[ "$(sed -n '1p' "$COPILOT_AGENT_SOURCE")" == "---" ]] ||
-    fail "personal agent is missing opening frontmatter"
-[[ "$(sed -n '2p' "$COPILOT_AGENT_SOURCE")" == "name: pr-review" ]] ||
-    fail "personal agent invocation name changed"
-grep -Eq '^description: [^[:space:]].+' "$COPILOT_AGENT_SOURCE" ||
-    fail "personal agent is missing its description"
-[[ "$(sed -n '4p' "$COPILOT_AGENT_SOURCE")" == "---" ]] ||
-    fail "personal agent is missing closing frontmatter"
-[[ "$(wc -c <"$COPILOT_AGENT_SOURCE" | tr -d ' ')" -lt 30000 ]] ||
-    fail "personal agent exceeds the documented size limit"
+for agent_file in "${COPILOT_AGENT_FILES[@]}"; do
+    agent_source="$(copilot_agent_source "$agent_file")"
+    agent_name="${agent_file%.md}"
+
+    [[ "$(sed -n '1p' "$agent_source")" == "---" ]] ||
+        fail "$agent_file is missing opening frontmatter"
+    [[ "$(sed -n '2p' "$agent_source")" == "name: $agent_name" ]] ||
+        fail "$agent_file invocation name changed"
+    grep -Eq '^description: [^[:space:]].+' "$agent_source" ||
+        fail "$agent_file is missing its description"
+    [[ "$(sed -n '4p' "$agent_source")" == "---" ]] ||
+        fail "$agent_file is missing closing frontmatter"
+    [[ "$(wc -c <"$agent_source" | tr -d ' ')" -lt 30000 ]] ||
+        fail "$agent_file exceeds the documented size limit"
+done
 printf '%s\n' "ok - personal agent frontmatter and size are valid"
 
 success_home="$TEST_ROOT/home with spaces"
@@ -291,9 +315,9 @@ assert_link \
 assert_link \
     "$success_home/.oh-my-zsh/custom/functions.zsh" \
     "$REPO_ROOT/shell/functions.zsh"
-assert_link \
-    "$success_home/.copilot/agents/pr-review.md" \
-    "$COPILOT_AGENT_SOURCE"
+for agent_file in "${COPILOT_AGENT_FILES[@]}"; do
+    assert_copilot_agent_link "$success_home" "$agent_file"
+done
 assert_real_directory "$success_home/.copilot"
 assert_real_directory "$success_home/.copilot/agents"
 assert_file_content "$success_home/unrelated.txt" "keep this file"
@@ -324,9 +348,9 @@ run_installer "$success_home" "$success_git_log" >/dev/null
 second_git_call_count="$(wc -l <"$success_git_log" | tr -d ' ')"
 [[ "$first_git_call_count" == "$second_git_call_count" ]] ||
     fail "idempotent rerun invoked dependency setup"
-assert_link \
-    "$success_home/.copilot/agents/pr-review.md" \
-    "$COPILOT_AGENT_SOURCE"
+for agent_file in "${COPILOT_AGENT_FILES[@]}"; do
+    assert_copilot_agent_link "$success_home" "$agent_file"
+done
 assert_regular_file_unchanged \
     "$success_home/.copilot/agents/local-only.md" \
     "$unrelated_agent_fingerprint"
@@ -344,74 +368,128 @@ assert_real_directory "$permissions_home/.copilot"
 assert_real_directory "$permissions_home/.copilot/agents"
 assert_directory_mode "$permissions_home/.copilot" "700"
 assert_directory_mode "$permissions_home/.copilot/agents" "700"
-assert_link \
-    "$permissions_home/.copilot/agents/pr-review.md" \
-    "$COPILOT_AGENT_SOURCE"
+for agent_file in "${COPILOT_AGENT_FILES[@]}"; do
+    assert_copilot_agent_link "$permissions_home" "$agent_file"
+done
 printf '%s\n' "ok - missing Copilot directories are created private"
 
-agent_collision_home="$TEST_ROOT/agent-collision-home"
-agent_collision_log="$TEST_ROOT/agent-collision-git.log"
-agent_collision_output="$TEST_ROOT/agent-collision-output"
-agent_collision_target="$agent_collision_home/.copilot/agents/pr-review.md"
-agent_collision_unrelated="$agent_collision_home/.copilot/agents/local-only.md"
-mkdir -p "$agent_collision_home/.copilot/agents"
-printf '%s\n' "different local review workflow" >"$agent_collision_target"
-printf '%s\n' "unrelated local workflow" >"$agent_collision_unrelated"
-agent_collision_fingerprint="$(file_fingerprint "$agent_collision_target")"
-agent_collision_unrelated_fingerprint="$(
-    file_fingerprint "$agent_collision_unrelated"
-)"
+for agent_file in "${COPILOT_AGENT_FILES[@]}"; do
+    collision_slug="${agent_file%.md}"
+    agent_collision_home="$TEST_ROOT/$collision_slug-collision-home"
+    agent_collision_log="$TEST_ROOT/$collision_slug-collision-git.log"
+    agent_collision_output="$TEST_ROOT/$collision_slug-collision-output"
+    agent_collision_target="$agent_collision_home/.copilot/agents/$agent_file"
+    agent_collision_unrelated="$agent_collision_home/.copilot/agents/local-only.md"
+    mkdir -p "$agent_collision_home/.copilot/agents"
+    printf '%s\n' "different local review workflow" >"$agent_collision_target"
+    printf '%s\n' "unrelated local workflow" >"$agent_collision_unrelated"
+    agent_collision_fingerprint="$(file_fingerprint "$agent_collision_target")"
+    agent_collision_unrelated_fingerprint="$(
+        file_fingerprint "$agent_collision_unrelated"
+    )"
 
-if run_installer \
-    "$agent_collision_home" \
-    "$agent_collision_log" \
-    >"$agent_collision_output" 2>&1; then
-    fail "installer accepted a differing personal-agent collision"
-fi
-assert_file_unchanged \
-    "$agent_collision_target" \
-    "$agent_collision_fingerprint"
-assert_file_unchanged \
-    "$agent_collision_unrelated" \
-    "$agent_collision_unrelated_fingerprint"
-[[ ! -L "$agent_collision_target" ]] ||
-    fail "differing personal agent became a symlink"
-[[ ! -e "$agent_collision_home/.oh-my-zsh" ]] ||
-    fail "dependency setup ran after a personal-agent collision"
-grep -Fq "Refusing to replace" "$agent_collision_output" ||
-    fail "personal-agent collision error was not actionable"
-printf '%s\n' "ok - differing personal-agent collision is unchanged"
+    if run_installer \
+        "$agent_collision_home" \
+        "$agent_collision_log" \
+        >"$agent_collision_output" 2>&1; then
+        fail "installer accepted a differing $agent_file collision"
+    fi
+    assert_regular_file_unchanged \
+        "$agent_collision_target" \
+        "$agent_collision_fingerprint"
+    assert_regular_file_unchanged \
+        "$agent_collision_unrelated" \
+        "$agent_collision_unrelated_fingerprint"
+    [[ ! -e "$agent_collision_home/.oh-my-zsh" ]] ||
+        fail "dependency setup ran after a $agent_file collision"
+    grep -Fq "Refusing to replace" "$agent_collision_output" ||
+        fail "$agent_file collision error was not actionable"
+done
+printf '%s\n' "ok - differing personal-agent collisions are unchanged"
 
 legacy_home="$TEST_ROOT/legacy-identical-home"
 legacy_git_log="$TEST_ROOT/legacy-identical-git.log"
 legacy_output="$TEST_ROOT/legacy-identical-output"
-legacy_target="$legacy_home/.copilot/agents/pr-review.md"
-legacy_backup="$legacy_target.unmanaged"
 mkdir -p "$legacy_home/.copilot/agents"
-cp "$COPILOT_AGENT_SOURCE" "$legacy_target"
-legacy_fingerprint="$(file_fingerprint "$legacy_target")"
+for agent_file in "${COPILOT_AGENT_FILES[@]}"; do
+    cp \
+        "$(copilot_agent_source "$agent_file")" \
+        "$legacy_home/.copilot/agents/$agent_file"
+done
 
 if run_installer \
     "$legacy_home" \
     "$legacy_git_log" \
     >"$legacy_output" 2>&1; then
-    fail "installer automatically replaced an identical legacy agent"
+    fail "installer automatically replaced identical legacy agents"
 fi
-assert_file_unchanged "$legacy_target" "$legacy_fingerprint"
-[[ ! -L "$legacy_target" ]] ||
-    fail "identical legacy agent was replaced without explicit migration"
+for agent_file in "${COPILOT_AGENT_FILES[@]}"; do
+    legacy_target="$legacy_home/.copilot/agents/$agent_file"
+    [[ ! -L "$legacy_target" ]] ||
+        fail "$agent_file was replaced without explicit migration"
+    cmp -s "$legacy_target" "$(copilot_agent_source "$agent_file")" ||
+        fail "$agent_file changed during collision handling"
+done
 [[ ! -e "$legacy_home/.oh-my-zsh" ]] ||
-    fail "dependency setup ran after an identical legacy-agent collision"
+    fail "dependency setup ran after identical legacy-agent collisions"
 
-ln "$legacy_target" "$legacy_backup"
-rm "$legacy_target"
+for agent_file in "${COPILOT_AGENT_FILES[@]}"; do
+    legacy_target="$legacy_home/.copilot/agents/$agent_file"
+    ln "$legacy_target" "$legacy_target.unmanaged"
+done
+for agent_file in "${COPILOT_AGENT_FILES[@]}"; do
+    rm "$legacy_home/.copilot/agents/$agent_file"
+done
 run_installer "$legacy_home" "$legacy_git_log" >/dev/null
-assert_link "$legacy_target" "$COPILOT_AGENT_SOURCE"
-assert_file_unchanged "$legacy_backup" "$legacy_fingerprint"
-cmp -s "$legacy_backup" "$legacy_target" ||
-    fail "manual legacy migration changed agent content"
-rm "$legacy_backup"
-printf '%s\n' "ok - identical legacy agent requires explicit safe migration"
+for agent_file in "${COPILOT_AGENT_FILES[@]}"; do
+    legacy_target="$legacy_home/.copilot/agents/$agent_file"
+    legacy_backup="$legacy_target.unmanaged"
+    assert_copilot_agent_link "$legacy_home" "$agent_file"
+    cmp -s "$legacy_backup" "$legacy_target" ||
+        fail "manual migration changed $agent_file content"
+done
+for agent_file in "${COPILOT_AGENT_FILES[@]}"; do
+    legacy_backup="$legacy_home/.copilot/agents/$agent_file.unmanaged"
+    rm "$legacy_backup"
+done
+printf '%s\n' "ok - identical legacy agents require explicit safe migration"
+
+for legacy_agent_file in "${COPILOT_AGENT_FILES[@]}"; do
+    legacy_slug="${legacy_agent_file%.md}"
+    mixed_legacy_home="$TEST_ROOT/$legacy_slug-only-legacy-home"
+    mixed_legacy_git_log="$TEST_ROOT/$legacy_slug-only-legacy-git.log"
+    mixed_legacy_output="$TEST_ROOT/$legacy_slug-only-legacy-output"
+    mixed_legacy_target="$mixed_legacy_home/.copilot/agents/$legacy_agent_file"
+    mixed_legacy_backup="$mixed_legacy_target.unmanaged"
+    mkdir -p "$mixed_legacy_home/.copilot/agents"
+    cp "$(copilot_agent_source "$legacy_agent_file")" "$mixed_legacy_target"
+
+    if run_installer \
+        "$mixed_legacy_home" \
+        "$mixed_legacy_git_log" \
+        >"$mixed_legacy_output" 2>&1; then
+        fail "installer automatically replaced lone legacy $legacy_agent_file"
+    fi
+    [[ ! -L "$mixed_legacy_target" ]] ||
+        fail "lone legacy $legacy_agent_file was replaced without migration"
+    cmp -s \
+        "$mixed_legacy_target" \
+        "$(copilot_agent_source "$legacy_agent_file")" ||
+        fail "lone legacy $legacy_agent_file changed during collision handling"
+    [[ ! -e "$mixed_legacy_home/.oh-my-zsh" ]] ||
+        fail "dependency setup ran after lone legacy $legacy_agent_file collision"
+
+    ln "$mixed_legacy_target" "$mixed_legacy_backup"
+    rm "$mixed_legacy_target"
+    run_installer "$mixed_legacy_home" "$mixed_legacy_git_log" >/dev/null
+    for agent_file in "${COPILOT_AGENT_FILES[@]}"; do
+        assert_copilot_agent_link "$mixed_legacy_home" "$agent_file"
+    done
+    cmp -s "$mixed_legacy_backup" "$mixed_legacy_target" ||
+        fail "mixed-state migration changed $legacy_agent_file content"
+    rm "$mixed_legacy_backup"
+done
+printf '%s\n' "ok - one-existing personal-agent migrations install both agents"
 
 file_collision_home="$TEST_ROOT/file-collision-home"
 file_collision_log="$TEST_ROOT/file-collision-git.log"
