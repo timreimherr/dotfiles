@@ -62,6 +62,7 @@ run_installer() {
     (
         cd "$OUTSIDE_REPO"
         HOME="$test_home" \
+            CODESPACES=false \
             GIT_CONFIG_GLOBAL="$test_home/gitconfig" \
             MOCK_GIT_LOG="$git_log" \
             PATH="$MOCK_BIN:/usr/bin:/bin" \
