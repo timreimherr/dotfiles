@@ -253,6 +253,9 @@ for ignored_path in \
 done
 printf '%s\n' "ok - public Copilot paths are explicitly allowlisted"
 
+assert_git_not_ignored "Brewfile"
+printf '%s\n' "ok - Brewfile is allowlisted"
+
 for agent_file in "${COPILOT_AGENT_FILES[@]}"; do
     agent_source="$(copilot_agent_source "$agent_file")"
     agent_name="${agent_file%.md}"

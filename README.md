@@ -28,6 +28,27 @@ git clone https://github.com/timreimherr/dotfiles.git "$HOME/.dotfiles"
 `install.sh` resolves the repository from its own location, so it can be run
 from any current directory.
 
+## Optional Homebrew packages
+
+The `Brewfile` lists command-line tools and apps for a new Mac. It contains
+only public formulae and casks; work-specific taps and tools stay out of this
+public repository. Apps that require separate licensing or are managed by an
+organization are also omitted.
+
+Install [Homebrew](https://brew.sh/) separately, then opt in explicitly:
+
+```sh
+brew bundle check --file="$HOME/.dotfiles/Brewfile"
+brew bundle install --file="$HOME/.dotfiles/Brewfile"
+```
+
+`check` reports missing packages without installing them. `install` may install
+or upgrade the listed packages. `install.sh` never runs either command and never
+installs Homebrew or packages.
+
+`kubectl` is provided by Docker Desktop. Git and GitHub CLI are also bundled
+with the GitHub Copilot app; the Homebrew versions are for terminal use.
+
 ## Managed files
 
 The installer creates these absolute symlinks:
