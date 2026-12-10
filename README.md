@@ -37,6 +37,8 @@ The installer creates these absolute symlinks:
 | `~/.zshrc` | `shell/zshrc` |
 | `~/.oh-my-zsh/custom/aliases.zsh` | `shell/aliases.zsh` |
 | `~/.oh-my-zsh/custom/functions.zsh` | `shell/functions.zsh` |
+| `~/.copilot/agents/blocker-review.md` | `copilot/agents/blocker-review.md` |
+| `~/.copilot/agents/pr-review.md` | `copilot/agents/pr-review.md` |
 
 In GitHub Codespaces only, the installer also maintains a marked block inside
 the image-provided `~/.bashrc`. It does not overwrite the file wholesale or
@@ -45,6 +47,33 @@ source it, and it preserves all bytes outside the block plus the file mode.
 Oh My Zsh, `zsh-autosuggestions`, and `zsh-syntax-highlighting` are installed at
 fixed revisions only when their destinations are absent. Existing valid
 checkouts are retained and are never deleted or updated by the installer.
+
+## Personal Copilot agents
+
+`copilot/agents/blocker-review.md` and `copilot/agents/pr-review.md` version the
+author's known-working personal PR triage and review-remediation agents after
+review for public-repository safety. Installing them under `~/.copilot/agents`
+makes them available across repositories. This is different from
+repository-scoped agents under `.github/agents`, and the installer does not
+create or modify repository-scoped agents.
+
+The `.md` filenames are intentional. The current
+[custom-agent configuration reference](https://docs.github.com/en/copilot/reference/custom-agents-configuration)
+supports both `.md` and `.agent.md`, and the existing `.md` files are already
+known to be discovered by Copilot CLI. Their frontmatter keeps both invocation
+names stable:
+
+```sh
+copilot --agent blocker-review
+copilot --agent pr-review
+```
+
+The installer allowlists these files by name. It creates `~/.copilot` and
+`~/.copilot/agents` as private `0700` directories only when they are missing,
+then creates the per-file symlinks. Existing directories and their permissions
+are retained. The agents directory itself is never linked, and unrelated
+agents, configuration, databases, logs, sessions, caches, and other
+machine-local Copilot state are not managed.
 
 ## Collisions and reruns
 
@@ -68,6 +97,72 @@ If a dependency download is interrupted, the installer preserves all existing
 trees and reports that the newly created destination may be incomplete.
 Inspect that destination before removing it manually, then rerun. The installer
 never performs recursive deletion.
+
+### Adopt existing personal agents
+
+The installer deliberately does not replace even byte-identical legacy agent
+files. To adopt known-identical files explicitly while retaining recoverable
+copies until installation succeeds, run the following after cloning this
+repository to `~/.dotfiles`:
+
+```sh
+(
+    set -eu
+    agent_names="blocker-review.md pr-review.md"
+    legacy_agents=""
+
+    for agent_name in $agent_names; do
+        installed_agent="$HOME/.copilot/agents/$agent_name"
+        repository_agent="$HOME/.dotfiles/copilot/agents/$agent_name"
+
+        if test -L "$installed_agent" || test ! -e "$installed_agent"; then
+            continue
+        fi
+
+        test -f "$installed_agent"
+        cmp "$installed_agent" "$repository_agent"
+        test ! -e "$installed_agent.unmanaged"
+        test ! -L "$installed_agent.unmanaged"
+        legacy_agents="$legacy_agents $agent_name"
+    done
+
+    for agent_name in $legacy_agents; do
+        installed_agent="$HOME/.copilot/agents/$agent_name"
+        ln "$installed_agent" "$installed_agent.unmanaged"
+    done
+
+    for agent_name in $legacy_agents; do
+        rm "$HOME/.copilot/agents/$agent_name"
+    done
+
+    "$HOME/.dotfiles/install.sh"
+
+    for agent_name in $legacy_agents; do
+        installed_agent="$HOME/.copilot/agents/$agent_name"
+        test -L "$installed_agent"
+        cmp "$installed_agent.unmanaged" "$installed_agent"
+    done
+
+    for agent_name in $legacy_agents; do
+        rm "$HOME/.copilot/agents/$agent_name.unmanaged"
+    done
+)
+```
+
+The recipe migrates whichever allowlisted agents currently exist as real files;
+missing agents are installed normally and existing symlinks are left for the
+installer to validate. Stop if a `cmp` reports a difference and reconcile the
+content manually. The hard links ending in `.unmanaged` are created only by
+these explicit steps and are not agent filenames. If installation fails before
+the managed links are verified, remove any newly created agent symlinks and
+move each `.unmanaged` file back to its original name before retrying.
+
+## Restore on a replacement machine
+
+After installing GitHub Copilot CLI, clone this repository to `~/.dotfiles` and
+run `~/.dotfiles/install.sh`. Resolve any reported collision rather than
+overwriting it. The allowlisted symlinks restore the versioned `blocker-review`
+and `pr-review` agents while leaving all other local Copilot state alone.
 
 ## GitHub Codespaces shell behavior
 
