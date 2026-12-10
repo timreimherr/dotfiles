@@ -1,5 +1,9 @@
 typeset -gU path PATH
 
+if [[ -d "$HOME/.docker/bin" ]]; then
+    path+=("$HOME/.docker/bin")
+fi
+
 _dotfiles_brew=
 for _dotfiles_brew_candidate in \
     "/opt/homebrew/bin/brew" \

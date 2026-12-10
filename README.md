@@ -59,6 +59,9 @@ The obsolete `github` and `test` aliases were removed because they assumed the
 old `$HOME/go/src/github.com` checkout layout. `test` therefore remains the zsh
 builtin; `ll` remains available.
 
+The `work` alias changes to `$HOME/Workspace`. Login shells also add
+`$HOME/.docker/bin` to `PATH` when that directory exists.
+
 ## Collisions and reruns
 
 An existing symlink that resolves to the intended repository file is accepted.

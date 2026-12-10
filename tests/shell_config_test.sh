@@ -146,6 +146,9 @@ ZSH
     fail "missing say produced unexpected output"
 printf '%s\n' "ok - notifications preserve status and hooks are idempotent"
 
+alias_home="$TEST_ROOT/alias home"
+mkdir -p "$alias_home/Workspace"
+HOME="$alias_home" \
 ALIASES_FILE="$REPO_ROOT/shell/aliases.zsh" \
     "$ZSH_BIN" -f <<'ZSH' || fail "alias behavior failed"
 source "$ALIASES_FILE"
@@ -154,6 +157,8 @@ source "$ALIASES_FILE"
 [[ "$(whence -w test)" == "test: builtin" ]] || exit 21
 builtin test -n "available" || exit 22
 [[ -z "${aliases[github]-}" ]] || exit 23
+eval 'work'
+[[ "${PWD:A}" == "${HOME:A}/Workspace" ]] || exit 24
 ZSH
 printf '%s\n' "ok - test remains a builtin and stale checkout aliases are absent"
 
@@ -318,5 +323,30 @@ ZSH
 [[ ! -s "$absent_output" ]] ||
     fail "absent Homebrew or rbenv produced unexpected output"
 printf '%s\n' "ok - zprofile handles both Homebrew layouts, rbenv, and clean no-ops"
+
+for docker_state in present absent; do
+    docker_home="$TEST_ROOT/docker $docker_state home"
+    mkdir -p "$docker_home"
+    if [[ "$docker_state" == present ]]; then
+        mkdir -p "$docker_home/.docker/bin"
+    fi
+
+    HOME="$docker_home" \
+    PATH="$EMPTY_BIN" \
+    ZPROFILE_FILE="$absent_zprofile" \
+        "$ZSH_BIN" -f <<'ZSH' || fail "Docker PATH handling failed"
+source "$PATH_ASSERTIONS_FILE"
+source "$ZPROFILE_FILE"
+source "$ZPROFILE_FILE"
+
+if [[ -d "$HOME/.docker/bin" ]]; then
+    assert_path_count "$HOME/.docker/bin" 1 || exit 70
+else
+    assert_path_count "$HOME/.docker/bin" 0 || exit 71
+fi
+assert_unique_path || exit 72
+ZSH
+done
+printf '%s\n' "ok - Docker PATH is conditional and unique"
 
 printf '%s\n' "All shell configuration tests passed."
