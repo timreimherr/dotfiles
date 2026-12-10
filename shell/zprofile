@@ -1,0 +1,39 @@
+typeset -gU path PATH
+
+if [[ -d "$HOME/.docker/bin" ]]; then
+    path+=("$HOME/.docker/bin")
+fi
+
+_dotfiles_brew=
+for _dotfiles_brew_candidate in \
+    "/opt/homebrew/bin/brew" \
+    "/usr/local/bin/brew"; do
+    if [[ -f "$_dotfiles_brew_candidate" &&
+        -x "$_dotfiles_brew_candidate" ]]; then
+        _dotfiles_brew="$_dotfiles_brew_candidate"
+        break
+    fi
+done
+unset _dotfiles_brew_candidate
+
+if [[ -n "$_dotfiles_brew" ]]; then
+    if _dotfiles_brew_shellenv="$("$_dotfiles_brew" shellenv)"; then
+        if ! eval "$_dotfiles_brew_shellenv"; then
+            print -u2 "dotfiles: failed to apply Homebrew shell environment from $_dotfiles_brew"
+        fi
+    else
+        print -u2 "dotfiles: failed to read Homebrew shell environment from $_dotfiles_brew"
+    fi
+fi
+unset _dotfiles_brew _dotfiles_brew_shellenv
+
+if _dotfiles_rbenv="$(whence -p rbenv 2>/dev/null)"; then
+    if _dotfiles_rbenv_init="$("$_dotfiles_rbenv" init - zsh)"; then
+        if ! eval "$_dotfiles_rbenv_init"; then
+            print -u2 "dotfiles: failed to apply rbenv initialization from $_dotfiles_rbenv"
+        fi
+    else
+        print -u2 "dotfiles: failed to initialize rbenv from $_dotfiles_rbenv"
+    fi
+fi
+unset _dotfiles_rbenv _dotfiles_rbenv_init

@@ -34,6 +34,7 @@ The installer creates these absolute symlinks:
 
 | Destination | Repository source |
 | --- | --- |
+| `~/.zprofile` | `shell/zprofile` |
 | `~/.zshrc` | `shell/zshrc` |
 | `~/.oh-my-zsh/custom/aliases.zsh` | `shell/aliases.zsh` |
 | `~/.oh-my-zsh/custom/functions.zsh` | `shell/functions.zsh` |
@@ -47,6 +48,27 @@ source it, and it preserves all bytes outside the block plus the file mode.
 Oh My Zsh, `zsh-autosuggestions`, and `zsh-syntax-highlighting` are installed at
 fixed revisions only when their destinations are absent. Existing valid
 checkouts are retained and are never deleted or updated by the installer.
+
+## Shell behavior
+
+Login shells initialize Homebrew only when `/opt/homebrew/bin/brew` or
+`/usr/local/bin/brew` is executable, and initialize `rbenv` only when it is on
+`PATH`. Systems without those tools, including typical Linux and Codespaces
+environments, perform no related startup work.
+
+The zsh configuration keeps `PATH` entries unique across repeated sourcing. It
+adds the active Go workspace's `bin` directory only when `go env GOPATH`
+succeeds and that directory exists. The `noti` function captures the preceding
+command status before performing any checks and uses macOS `say`, when
+available, to announce `OK` or `error`. Its precmd hook is registered
+idempotently without replacing or blocking unrelated hooks.
+
+The obsolete `github` and `test` aliases were removed because they assumed the
+old `$HOME/go/src/github.com` checkout layout. `test` therefore remains the zsh
+builtin; `ll` remains available.
+
+The `work` alias changes to `$HOME/Workspace`. Login shells also add
+`$HOME/.docker/bin` to `PATH` when that directory exists.
 
 ## Personal Copilot agents
 

@@ -7,6 +7,7 @@
 
 !/shell/
 /shell/*
+!/shell/zprofile
 !/shell/zshrc
 !/shell/*.zsh
 
