@@ -2,6 +2,8 @@
 # accidentally. Add new intentional paths explicitly.
 /*
 !/.gitignore
+!/Brewfile
+!/go-tools.txt
 !/README.md
 !/install.sh
 

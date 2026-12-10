@@ -28,6 +28,48 @@ git clone https://github.com/timreimherr/dotfiles.git "$HOME/.dotfiles"
 `install.sh` resolves the repository from its own location, so it can be run
 from any current directory.
 
+## Optional Homebrew packages
+
+The `Brewfile` lists command-line tools and apps for a new Mac. It contains
+only public formulae and casks; work-specific taps and tools stay out of this
+public repository. Apps that require separate licensing or are managed by an
+organization are also omitted.
+
+Install [Homebrew](https://brew.sh/) separately, then opt in explicitly:
+
+```sh
+brew bundle check --file="$HOME/.dotfiles/Brewfile"
+brew bundle install --file="$HOME/.dotfiles/Brewfile"
+```
+
+`check` reports missing packages without installing them. `install` may install
+or upgrade the listed packages. `install.sh` never runs either command and never
+installs Homebrew or packages.
+
+`kubectl` is provided by Docker Desktop. Git and GitHub CLI are also bundled
+with the GitHub Copilot app; the Homebrew versions are for terminal use.
+
+## Optional language toolchains
+
+Go is installed by the `Brewfile`. `go-tools.txt` lists public Go tools to
+install after Go is on `PATH`:
+
+```sh
+grep -v '^#' "$HOME/.dotfiles/go-tools.txt" | xargs -n 1 go install
+```
+
+Tools are installed into `$(go env GOPATH)/bin`, which login shells add to
+`PATH` when it exists. `sqlc` comes from the `Brewfile`, and private tools are
+installed separately.
+
+Ruby versions are managed with `rbenv`, also installed by the `Brewfile`.
+Install the versions your projects need, for example:
+
+```sh
+rbenv install 3.3.10
+rbenv install 3.4.9
+```
+
 ## Managed files
 
 The installer creates these absolute symlinks:
@@ -181,10 +223,25 @@ move each `.unmanaged` file back to its original name before retrying.
 
 ## Restore on a replacement machine
 
-After installing GitHub Copilot CLI, clone this repository to `~/.dotfiles` and
-run `~/.dotfiles/install.sh`. Resolve any reported collision rather than
-overwriting it. The allowlisted symlinks restore the versioned `blocker-review`
-and `pr-review` agents while leaving all other local Copilot state alone.
+Restore in this order so each layer has what it depends on:
+
+1. Install Xcode Command Line Tools with `xcode-select --install`, then
+   [Homebrew](https://brew.sh/).
+2. Clone this repository to `~/.dotfiles` and run `~/.dotfiles/install.sh`.
+   Resolve any reported collision rather than overwriting it.
+3. Install packages from the `Brewfile`, then the Go tools and Ruby versions
+   described above.
+4. Start Docker Desktop once so local MCP servers that run in containers can
+   start.
+5. Install the GitHub Copilot app and sign in. The installer's allowlisted
+   symlinks restore the versioned `blocker-review` and `pr-review` agents.
+
+The installer leaves all other Copilot state alone. Restore
+`~/.copilot/mcp-config.json` and `~/.copilot/settings.json` from a private
+backup or recreate them; they are machine-local and may contain credentials or
+absolute paths, so they are never committed here. Remove settings that point to
+paths absent on the new machine, such as a `statusLine` command in a temporary
+worktree.
 
 ## GitHub Codespaces shell behavior
 

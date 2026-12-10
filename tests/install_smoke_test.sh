@@ -241,6 +241,8 @@ for agent_file in "${COPILOT_AGENT_FILES[@]}"; do
 done
 for ignored_path in \
     "copilot/config.json" \
+    "copilot/mcp-config.json" \
+    "copilot/settings.json" \
     "copilot/copilot.db" \
     "copilot/copilot.db-wal" \
     "copilot/logs/copilot.log" \
@@ -252,6 +254,10 @@ for ignored_path in \
     assert_git_ignored "$ignored_path"
 done
 printf '%s\n' "ok - public Copilot paths are explicitly allowlisted"
+
+assert_git_not_ignored "Brewfile"
+assert_git_not_ignored "go-tools.txt"
+printf '%s\n' "ok - package manifests are allowlisted"
 
 for agent_file in "${COPILOT_AGENT_FILES[@]}"; do
     agent_source="$(copilot_agent_source "$agent_file")"
