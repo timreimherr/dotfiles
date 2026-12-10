@@ -3,6 +3,7 @@
 /*
 !/.gitignore
 !/Brewfile
+!/go-tools.txt
 !/README.md
 !/install.sh
 

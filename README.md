@@ -49,6 +49,27 @@ installs Homebrew or packages.
 `kubectl` is provided by Docker Desktop. Git and GitHub CLI are also bundled
 with the GitHub Copilot app; the Homebrew versions are for terminal use.
 
+## Optional language toolchains
+
+Go is installed by the `Brewfile`. `go-tools.txt` lists public Go tools to
+install after Go is on `PATH`:
+
+```sh
+grep -v '^#' "$HOME/.dotfiles/go-tools.txt" | xargs -n 1 go install
+```
+
+Tools are installed into `$(go env GOPATH)/bin`, which login shells add to
+`PATH` when it exists. `sqlc` comes from the `Brewfile`, and private tools are
+installed separately.
+
+Ruby versions are managed with `rbenv`, also installed by the `Brewfile`.
+Install the versions your projects need, for example:
+
+```sh
+rbenv install 3.3.10
+rbenv install 3.4.9
+```
+
 ## Managed files
 
 The installer creates these absolute symlinks:
