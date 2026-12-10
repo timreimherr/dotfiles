@@ -241,6 +241,8 @@ for agent_file in "${COPILOT_AGENT_FILES[@]}"; do
 done
 for ignored_path in \
     "copilot/config.json" \
+    "copilot/mcp-config.json" \
+    "copilot/settings.json" \
     "copilot/copilot.db" \
     "copilot/copilot.db-wal" \
     "copilot/logs/copilot.log" \

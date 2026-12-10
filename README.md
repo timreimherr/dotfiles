@@ -223,10 +223,25 @@ move each `.unmanaged` file back to its original name before retrying.
 
 ## Restore on a replacement machine
 
-After installing GitHub Copilot CLI, clone this repository to `~/.dotfiles` and
-run `~/.dotfiles/install.sh`. Resolve any reported collision rather than
-overwriting it. The allowlisted symlinks restore the versioned `blocker-review`
-and `pr-review` agents while leaving all other local Copilot state alone.
+Restore in this order so each layer has what it depends on:
+
+1. Install Xcode Command Line Tools with `xcode-select --install`, then
+   [Homebrew](https://brew.sh/).
+2. Clone this repository to `~/.dotfiles` and run `~/.dotfiles/install.sh`.
+   Resolve any reported collision rather than overwriting it.
+3. Install packages from the `Brewfile`, then the Go tools and Ruby versions
+   described above.
+4. Start Docker Desktop once so local MCP servers that run in containers can
+   start.
+5. Install the GitHub Copilot app and sign in. The installer's allowlisted
+   symlinks restore the versioned `blocker-review` and `pr-review` agents.
+
+The installer leaves all other Copilot state alone. Restore
+`~/.copilot/mcp-config.json` and `~/.copilot/settings.json` from a private
+backup or recreate them; they are machine-local and may contain credentials or
+absolute paths, so they are never committed here. Remove settings that point to
+paths absent on the new machine, such as a `statusLine` command in a temporary
+worktree.
 
 ## GitHub Codespaces shell behavior
 
