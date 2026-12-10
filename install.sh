@@ -9,10 +9,17 @@ readonly ZSH_AUTOSUGGESTIONS_REVISION="85919cd1ffa7d2d5412f6d3fe437ebdbeeec4fc5"
 readonly ZSH_SYNTAX_HIGHLIGHTING_REPOSITORY="https://github.com/zsh-users/zsh-syntax-highlighting.git"
 readonly ZSH_SYNTAX_HIGHLIGHTING_REVISION="1d85c692615a25fe2293bdd44b34c217d5d2bf04"
 readonly DEPENDENCY_BRANCH="master"
+readonly CODESPACES_BASHRC_MARKER_LABEL="dotfiles Codespaces zsh bridge"
+readonly CODESPACES_BASHRC_BEGIN_MARKER="# >>> $CODESPACES_BASHRC_MARKER_LABEL >>>"
+readonly CODESPACES_BASHRC_END_MARKER="# <<< $CODESPACES_BASHRC_MARKER_LABEL <<<"
 
 repo_root="$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 readonly REPO_ROOT="$repo_root"
 readonly SHELL_CONFIG_DIR="$REPO_ROOT/shell"
+
+CODESPACES_BASHRC_HAS_BLOCK=false
+CODESPACES_BASHRC_COPY_HAS_BYTES=false
+CODESPACES_BASHRC_COPY_ENDS_WITH_NEWLINE=false
 
 log() {
     printf '%s\n' "$*"
@@ -59,6 +66,10 @@ require_command() {
     fi
 }
 
+is_codespaces() {
+    [[ "${CODESPACES:-}" == "true" ]]
+}
+
 resolve_existing_path() {
     local path="$1"
     local link_target
@@ -94,6 +105,22 @@ symlink_points_to() {
     resolved_source="$(resolve_existing_path "$source")" || return 1
     resolved_target="$(resolve_existing_path "$target")" || return 1
     [[ "$resolved_source" == "$resolved_target" ]]
+}
+
+paths_refer_to_same_file() {
+    local first_path="$1"
+    local second_path="$2"
+    local resolved_first
+    local resolved_second
+
+    [[ -n "$first_path" && -n "$second_path" ]] || return 1
+    if [[ "$first_path" == "$second_path" ]]; then
+        return
+    fi
+
+    resolved_first="$(resolve_existing_path "$first_path")" || return 1
+    resolved_second="$(resolve_existing_path "$second_path")" || return 1
+    [[ "$resolved_first" == "$resolved_second" ]]
 }
 
 preflight_managed_link() {
@@ -202,11 +229,320 @@ ensure_checkout() {
         checkout_failed "$label" "$destination"
 }
 
+inspect_codespaces_bashrc() {
+    local bashrc_path="$HOME/.bashrc"
+    local line=""
+    local marker_state="before"
+
+    if [[ -L "$bashrc_path" ]]; then
+        die "Refusing to modify Codespaces Bash configuration: '$bashrc_path' is a symlink. Replace it with a regular file or manage the zsh bridge manually."
+    fi
+    [[ -e "$bashrc_path" ]] ||
+        die "Codespaces Bash configuration '$bashrc_path' does not exist. Restore the image-provided .bashrc and rerun."
+    [[ -f "$bashrc_path" ]] ||
+        die "Refusing to modify Codespaces Bash configuration: '$bashrc_path' is not a regular file."
+    [[ -r "$bashrc_path" && -w "$bashrc_path" ]] ||
+        die "Codespaces Bash configuration '$bashrc_path' must be readable and writable."
+
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        if [[ "$line" == "$CODESPACES_BASHRC_BEGIN_MARKER" ]]; then
+            [[ "$marker_state" == "before" ]] ||
+                die "Refusing to modify '$bashrc_path': duplicate or nested Codespaces managed-block markers were found."
+            marker_state="inside"
+        elif [[ "$line" == "$CODESPACES_BASHRC_END_MARKER" ]]; then
+            [[ "$marker_state" == "inside" ]] ||
+                die "Refusing to modify '$bashrc_path': an unmatched or duplicate Codespaces managed-block marker was found."
+            marker_state="after"
+        elif [[ "$line" == *"$CODESPACES_BASHRC_MARKER_LABEL"* ]]; then
+            die "Refusing to modify '$bashrc_path': a malformed Codespaces managed-block marker was found."
+        fi
+    done <"$bashrc_path"
+
+    case "$marker_state" in
+        before)
+            CODESPACES_BASHRC_HAS_BLOCK=false
+            ;;
+        inside)
+            die "Refusing to modify '$bashrc_path': the Codespaces managed block is missing its end marker."
+            ;;
+        after)
+            CODESPACES_BASHRC_HAS_BLOCK=true
+            ;;
+    esac
+}
+
+write_codespaces_bashrc_bridge() {
+    printf '%s\n' \
+        "$CODESPACES_BASHRC_BEGIN_MARKER" \
+        'if [[ "${CODESPACES:-}" == "true" ]] &&' \
+        '    [[ "${DOTFILES_STAY_BASH:-}" != "1" ]] &&' \
+        '    [[ $- == *i* ]] &&' \
+        '    [[ -t 0 && -t 1 ]] &&' \
+        '    command -v zsh >/dev/null 2>&1; then' \
+        '    exec zsh -l' \
+        'fi' \
+        "$CODESPACES_BASHRC_END_MARKER" >&3
+}
+
+write_bashrc_record() {
+    local line="$1"
+    local has_newline="$2"
+
+    if [[ "$has_newline" == "true" ]]; then
+        printf '%s\n' "$line" >&3
+    else
+        printf '%s' "$line" >&3
+    fi
+}
+
+write_bashrc_with_new_bridge() {
+    local bashrc_path="$1"
+    local line
+    local has_newline
+
+    CODESPACES_BASHRC_COPY_HAS_BYTES=false
+    CODESPACES_BASHRC_COPY_ENDS_WITH_NEWLINE=false
+
+    while :; do
+        line=""
+        if IFS= read -r line; then
+            has_newline=true
+        elif [[ -n "$line" ]]; then
+            has_newline=false
+        else
+            break
+        fi
+
+        if [[ "$line" == "$CODESPACES_BASHRC_BEGIN_MARKER" ||
+            "$line" == "$CODESPACES_BASHRC_END_MARKER" ||
+            "$line" == *"$CODESPACES_BASHRC_MARKER_LABEL"* ]]; then
+            return 1
+        fi
+
+        write_bashrc_record "$line" "$has_newline" || return 1
+        CODESPACES_BASHRC_COPY_HAS_BYTES=true
+        CODESPACES_BASHRC_COPY_ENDS_WITH_NEWLINE="$has_newline"
+        [[ "$has_newline" == "true" ]] || break
+    done <"$bashrc_path"
+
+    if [[ "$CODESPACES_BASHRC_COPY_HAS_BYTES" == "true" &&
+        "$CODESPACES_BASHRC_COPY_ENDS_WITH_NEWLINE" != "true" ]]; then
+        printf '\n' >&3 || return 1
+    fi
+    write_codespaces_bashrc_bridge
+}
+
+write_bashrc_with_replaced_bridge() {
+    local bashrc_path="$1"
+    local line
+    local has_newline
+    local marker_state="before"
+
+    while :; do
+        line=""
+        if IFS= read -r line; then
+            has_newline=true
+        elif [[ -n "$line" ]]; then
+            has_newline=false
+        else
+            break
+        fi
+
+        if [[ "$line" == "$CODESPACES_BASHRC_BEGIN_MARKER" ]]; then
+            [[ "$marker_state" == "before" ]] || return 1
+            write_codespaces_bashrc_bridge || return 1
+            marker_state="inside"
+        elif [[ "$line" == "$CODESPACES_BASHRC_END_MARKER" ]]; then
+            [[ "$marker_state" == "inside" ]] || return 1
+            marker_state="after"
+        elif [[ "$line" == *"$CODESPACES_BASHRC_MARKER_LABEL"* ]]; then
+            return 1
+        elif [[ "$marker_state" != "inside" ]]; then
+            write_bashrc_record "$line" "$has_newline" || return 1
+        fi
+
+        [[ "$has_newline" == "true" ]] || break
+    done <"$bashrc_path"
+
+    [[ "$marker_state" == "after" ]]
+}
+
+ensure_codespaces_bashrc_bridge() {
+    local bashrc_path="$HOME/.bashrc"
+    local temporary_path
+    local compare_status
+    local write_status=0
+
+    inspect_codespaces_bashrc
+
+    temporary_path="$(mktemp "$HOME/.bashrc.dotfiles.XXXXXX")" ||
+        die "Could not create a temporary file for '$bashrc_path'."
+    if ! cp -p "$bashrc_path" "$temporary_path"; then
+        rm -f "$temporary_path" || true
+        die "Could not preserve permissions while preparing an update for '$bashrc_path'."
+    fi
+    if ! exec 3>"$temporary_path"; then
+        rm -f "$temporary_path" || true
+        die "Could not open the temporary Bash configuration for writing."
+    fi
+
+    if [[ "$CODESPACES_BASHRC_HAS_BLOCK" == "true" ]]; then
+        write_bashrc_with_replaced_bridge "$bashrc_path" || write_status=$?
+    else
+        write_bashrc_with_new_bridge "$bashrc_path" || write_status=$?
+    fi
+    exec 3>&-
+
+    if ((write_status != 0)); then
+        rm -f "$temporary_path" || true
+        die "Refusing to update '$bashrc_path': its Codespaces managed-block markers changed or became malformed."
+    fi
+
+    if cmp -s "$bashrc_path" "$temporary_path"; then
+        rm -f "$temporary_path" || true
+        log "Codespaces Bash bridge already correct: $bashrc_path"
+        return
+    else
+        compare_status=$?
+    fi
+    if ((compare_status != 1)); then
+        rm -f "$temporary_path" || true
+        die "Could not compare the existing and updated Bash configurations."
+    fi
+
+    if ! mv -f "$temporary_path" "$bashrc_path"; then
+        rm -f "$temporary_path" || true
+        die "Could not atomically replace '$bashrc_path'; the original file was left in place."
+    fi
+    log "Installed Codespaces Bash-to-zsh bridge: $bashrc_path"
+}
+
+ensure_codespaces_zsh() {
+    local platform
+
+    if command -v zsh >/dev/null 2>&1; then
+        return
+    fi
+
+    platform="$(uname -s 2>/dev/null || printf 'unknown')"
+    if [[ "$platform" != "Linux" ]] ||
+        ! command -v sudo >/dev/null 2>&1 ||
+        ! command -v apt-get >/dev/null 2>&1; then
+        die "zsh is not installed in this Codespace. Automatic installation is supported only for Linux Codespaces with sudo and apt-get; add zsh to the image or dev container and rerun."
+    fi
+
+    log "zsh is missing in this Codespace; installing it with apt-get."
+    sudo apt-get update -y ||
+        die "Failed to update apt package metadata while installing zsh in this Codespace."
+    sudo apt-get install -y zsh ||
+        die "Failed to install zsh with apt-get in this Codespace."
+    command -v zsh >/dev/null 2>&1 ||
+        die "apt-get completed, but zsh is still unavailable in this Codespace."
+}
+
+parse_passwd_login_shell() {
+    local user="$1"
+    local entry="$2"
+    local source_label="$3"
+    local account
+    local remainder
+    local field_number
+
+    account="${entry%%:*}"
+    [[ "$account" == "$user" ]] ||
+        die "$source_label returned an unexpected passwd record for '$user'; the Codespaces login shell was not changed."
+
+    remainder="$entry"
+    for field_number in 1 2 3 4 5 6; do
+        [[ "$remainder" == *:* ]] ||
+            die "$source_label returned a malformed passwd record for '$user'; the Codespaces login shell was not changed."
+        remainder="${remainder#*:}"
+    done
+    [[ "$remainder" != *:* ]] ||
+        die "$source_label returned a malformed passwd record for '$user'; the Codespaces login shell was not changed."
+
+    printf '%s' "$remainder"
+}
+
+getent_login_shell() {
+    local user="$1"
+    local entry
+
+    entry="$(getent passwd "$user")" ||
+        die "Could not read the login shell for '$user' with getent; the Codespaces login shell was not changed."
+    [[ "$entry" != *$'\n'* ]] ||
+        die "getent returned multiple passwd records for '$user'; the Codespaces login shell was not changed."
+
+    parse_passwd_login_shell "$user" "$entry" "getent"
+}
+
+passwd_file_login_shell() {
+    local user="$1"
+    local account=""
+    local entry=""
+    local found=false
+
+    [[ -r /etc/passwd ]] ||
+        die "getent is unavailable and /etc/passwd cannot be read; the Codespaces login shell was not changed."
+
+    while IFS= read -r entry || [[ -n "$entry" ]]; do
+        account="${entry%%:*}"
+        if [[ "$account" == "$user" ]]; then
+            found=true
+            break
+        fi
+    done </etc/passwd
+
+    [[ "$found" == "true" ]] ||
+        die "getent is unavailable and no /etc/passwd record exists for '$user'; the Codespaces login shell was not changed."
+    parse_passwd_login_shell "$user" "$entry" "/etc/passwd"
+}
+
+codespaces_login_shell() {
+    local user="$1"
+
+    if command -v getent >/dev/null 2>&1; then
+        getent_login_shell "$user"
+    else
+        passwd_file_login_shell "$user"
+    fi
+}
+
+configure_codespaces_login_shell() {
+    local user
+    local zsh_path
+    local current_shell
+
+    require_command id
+    user="$(id -un)" ||
+        die "Could not determine the Codespaces account name; the login shell was not changed."
+    [[ -n "$user" && "$user" != *$'\n'* ]] ||
+        die "Could not determine a valid Codespaces account name; the login shell was not changed."
+
+    zsh_path="$(command -v zsh)" ||
+        die "zsh became unavailable before the Codespaces login shell could be configured."
+    [[ "$zsh_path" == /* && -x "$zsh_path" ]] ||
+        die "The detected zsh command '$zsh_path' is not an absolute executable path."
+
+    current_shell="$(codespaces_login_shell "$user")"
+    if paths_refer_to_same_file "$current_shell" "$zsh_path"; then
+        log "Codespaces login shell already correct: $zsh_path"
+        return
+    fi
+
+    require_command sudo
+    require_command chsh
+    log "Changing the Codespaces login shell for '$user' to '$zsh_path'."
+    sudo chsh "$(id -un)" --shell "$(command -v zsh)" ||
+        die "Failed to change the Codespaces login shell for '$user' to '$zsh_path'."
+}
+
 main() {
     local oh_my_zsh_dir
     local zsh_custom_dir
     local autosuggestions_dir
     local syntax_highlighting_dir
+    local codespaces_environment=false
 
     (($# == 0)) || die "this installer does not accept arguments"
     [[ -n "${HOME:-}" ]] || die "HOME must be set"
@@ -214,7 +550,11 @@ main() {
     [[ -d "$HOME" ]] || die "HOME directory '$HOME' does not exist"
 
     require_command git
-    require_command zsh
+    if is_codespaces; then
+        codespaces_environment=true
+    else
+        require_command zsh
+    fi
 
     oh_my_zsh_dir="$HOME/.oh-my-zsh"
     zsh_custom_dir="$oh_my_zsh_dir/custom"
@@ -231,6 +571,10 @@ main() {
     validate_directory_path "$zsh_custom_dir/plugins"
     validate_checkout_path "zsh-autosuggestions" "$autosuggestions_dir" "zsh-autosuggestions.plugin.zsh"
     validate_checkout_path "zsh-syntax-highlighting" "$syntax_highlighting_dir" "zsh-syntax-highlighting.plugin.zsh"
+    if [[ "$codespaces_environment" == "true" ]]; then
+        inspect_codespaces_bashrc
+        ensure_codespaces_zsh
+    fi
 
     ensure_checkout \
         "Oh My Zsh" \
@@ -256,8 +600,17 @@ main() {
     ensure_managed_link "$SHELL_CONFIG_DIR/aliases.zsh" "$zsh_custom_dir/aliases.zsh"
     ensure_managed_link "$SHELL_CONFIG_DIR/functions.zsh" "$zsh_custom_dir/functions.zsh"
 
+    if [[ "$codespaces_environment" == "true" ]]; then
+        ensure_codespaces_bashrc_bridge
+        configure_codespaces_login_shell
+    fi
+
     log "Dotfiles installation complete."
-    log "Git configuration and the login shell were left unchanged."
+    if [[ "$codespaces_environment" == "true" ]]; then
+        log "Codespaces zsh startup is configured for login and initial web terminals."
+    else
+        log "Git configuration and the login shell were left unchanged."
+    fi
 }
 
 main "$@"
