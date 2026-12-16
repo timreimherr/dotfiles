@@ -117,15 +117,12 @@ false; noti
 failure_status=$?
 true; noti
 success_status=$?
-OSTYPE=linux-gnu
-false; _dotfiles_noti_precmd
-hook_status=$?
-print -r -- "$failure_status $success_status $hook_status" >"$STATUS_LOG"
+print -r -- "$failure_status $success_status" >"$STATUS_LOG"
 ZSH
 
-assert_file_content "$hook_log" $'unrelated_precmd\n_dotfiles_noti_precmd'
+assert_file_content "$hook_log" 'unrelated_precmd'
 assert_file_content "$say_log" $'error\nOK'
-assert_file_content "$status_log" "1 0 0"
+assert_file_content "$status_log" "1 0"
 
 missing_say_output="$TEST_ROOT/missing-say-output"
 FUNCTIONS_FILE="$REPO_ROOT/shell/functions.zsh" \
@@ -144,7 +141,7 @@ done
 ZSH
 [[ ! -s "$missing_say_output" ]] ||
     fail "missing say produced unexpected output"
-printf '%s\n' "ok - notifications preserve status and hooks are idempotent"
+printf '%s\n' "ok - noti preserves status and registers no precmd hook"
 
 alias_home="$TEST_ROOT/alias home"
 mkdir -p "$alias_home/Workspace"
