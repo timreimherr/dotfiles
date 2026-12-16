@@ -11,13 +11,3 @@ noti() {
 
     return "$command_status"
 }
-
-_dotfiles_noti_precmd() {
-    local command_status=$?
-
-    noti "$command_status" || :
-    return 0
-}
-
-autoload -Uz add-zsh-hook
-add-zsh-hook precmd _dotfiles_noti_precmd

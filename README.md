@@ -102,8 +102,8 @@ The zsh configuration keeps `PATH` entries unique across repeated sourcing. It
 adds the active Go workspace's `bin` directory only when `go env GOPATH`
 succeeds and that directory exists. The `noti` function captures the preceding
 command status before performing any checks and uses macOS `say`, when
-available, to announce `OK` or `error`. Its precmd hook is registered
-idempotently without replacing or blocking unrelated hooks.
+available, to announce `OK` or `error`. It runs only when called, for example
+`make test; noti`.
 
 The obsolete `github` and `test` aliases were removed because they assumed the
 old `$HOME/go/src/github.com` checkout layout. `test` therefore remains the zsh
